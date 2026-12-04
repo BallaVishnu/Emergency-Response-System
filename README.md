@@ -53,7 +53,7 @@ flowchart LR
 5. The request is finalized as `MATCHED` only if that attempt still owns it.
 6. On failure, the reservation is released and the request returns to `PENDING`.
 
-Requests with no suitable resource stay `PENDING` and are retried when new resources arrive. A scheduled job returns stale `PROCESSING` requests to `PENDING` and reconciles reservation metadata after crashes.
+Requests with no suitable resource stay `PENDING` and are retried when a resource of the same type is created or transitions back to `AVAILABLE`. A scheduled job returns stale `PROCESSING` requests to `PENDING` and reconciles reservation metadata after crashes.
 
 ## Quick Start (Docker Compose)
 
@@ -115,6 +115,8 @@ FRONTEND_PORT=5173
 RABBITMQ_PORT=5672
 RABBITMQ_MANAGEMENT_PORT=15672
 ```
+
+Each API and matching-worker instance reports a heartbeat every third of `HEARTBEAT_TIMEOUT_SECONDS` to a shared MongoDB registry. A scheduled monitor marks stale instances `UNHEALTHY`, and `/storage/status` exposes their state. Kubernetes readiness probes gate API and worker availability; liveness probes restart failed API, worker, frontend, MongoDB, and RabbitMQ pods. Compose restarts API and worker containers that exit; it does not restart containers solely because a health check reports them unhealthy.
 
 MongoDB URIs are set per shard (`MONGO_SHARD{0,1,2}_URI` for Compose, `K8S_MONGO_SHARD{0,1,2}_URI` for Minikube). `VITE_API_URL` controls frontend API routing. Restart the API and worker after changing the matching radius or recovery timeout.
 

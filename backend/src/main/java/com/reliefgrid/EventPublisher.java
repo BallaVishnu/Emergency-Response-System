@@ -20,6 +20,10 @@ public class EventPublisher {
     publish("resource.created", Map.of("event_type", "resource.created", "resource_id", id));
   }
 
+  public void resourceAvailable(String id) {
+    publish("resource.available", Map.of("event_type", "resource.available", "resource_id", id));
+  }
+
   private void publish(String routingKey, Map<String, String> event) {
     rabbit.convertAndSend(MessagingConfiguration.EXCHANGE, routingKey, event);
   }

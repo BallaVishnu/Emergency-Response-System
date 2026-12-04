@@ -43,7 +43,18 @@ spec:
                 - rabbitmq-diagnostics
                 - -q
                 - ping
-            periodSeconds: 10
+            periodSeconds: 3
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - ping
+            initialDelaySeconds: 60
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
           volumeMounts:
             - name: rabbitmq-data
               mountPath: /var/lib/rabbitmq

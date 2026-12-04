@@ -68,12 +68,13 @@ class MatchingWorkerTest {
     Map<String, Object> completed = Map.of("request_id", "req-3", "status", "COMPLETED", "request_type", "water");
 
     when(storage.get("res-1", "resources")).thenReturn(resource);
-    when(storage.list("requests", Map.of("request_type", "water")))
-        .thenReturn(new ArrayList<>(java.util.List.of(completed, processing, pending)));
+    when(storage.list("requests", Map.of("request_type", "water", "status", "PENDING")))
+        .thenReturn(new ArrayList<>(java.util.List.of(pending)));
 
     worker.handle(Map.of("event_type", "resource.created", "resource_id", "res-1"));
 
     verify(matching).match(pending);
+    verify(storage).list("requests", Map.of("request_type", "water", "status", "PENDING"));
     verify(matching, never()).match(processing);
     verify(matching, never()).match(completed);
   }

@@ -36,13 +36,17 @@ spec:
               path: /health/ready
               port: 8000
             initialDelaySeconds: 10
-            periodSeconds: 10
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
               port: 8000
             initialDelaySeconds: 20
-            periodSeconds: 20
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m
@@ -86,13 +90,34 @@ spec:
           image: emergency-api:latest
           imagePullPolicy: IfNotPresent
           args:
-            - "--spring.main.web-application-type=none"
             - "--app.role=worker"
+          ports:
+            - containerPort: 8000
           envFrom:
             - configMapRef:
                 name: emergency-config
             - secretRef:
                 name: emergency-secrets
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
               cpu: 100m

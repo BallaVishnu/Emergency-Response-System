@@ -10,8 +10,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @CrossOrigin(origins = "*")
+@ConditionalOnProperty(name = "app.role", havingValue = "api", matchIfMissing = true)
 public class EmergencyController {
   private final StorageCoordinator storage;
   private final EventPublisher events;
@@ -84,8 +87,13 @@ public class EmergencyController {
 
   @GetMapping("/health/ready")
   public Map<String, String> ready() {
-    storage.checkReady();
-    return Map.of("status", "ready", "storage", "mongodb-replica-sets");
+    try {
+      storage.checkReady();
+      rabbit.execute(channel -> channel.queueDeclarePassive(MessagingConfiguration.QUEUE));
+      return Map.of("status", "ready", "storage", "mongodb-replica-sets", "messaging", "rabbitmq");
+    } catch (Exception error) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Required dependency unavailable", error);
+    }
   }
 
   @PostMapping("/requests")
@@ -183,8 +191,14 @@ public class EmergencyController {
       throw new IllegalArgumentException("Invalid resource status");
     }
 
-    resource(id);
-    return storage.updateStatus(id, "resources", payload.status());
+    Map<String, Object> current = resource(id);
+    boolean becomesAvailable = "AVAILABLE".equals(payload.status())
+        && !"AVAILABLE".equals(current.get("availability_status"));
+    Map<String, Object> updated = storage.updateStatus(id, "resources", payload.status());
+    if (becomesAvailable) {
+      events.resourceAvailable(id);
+    }
+    return updated;
   }
 
   @PostMapping("/match/{id}")

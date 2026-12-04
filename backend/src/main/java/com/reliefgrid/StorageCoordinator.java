@@ -22,20 +22,29 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bson.Document;
 import org.bson.conversions.Bson;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
 public class StorageCoordinator {
+  private static final Logger log = LoggerFactory.getLogger(StorageCoordinator.class);
+  private static final String NODE_COLLECTION = "service_nodes";
+
   private final AppProperties properties;
   private final List<MongoClient> clients = new ArrayList<>();
   private final List<MongoDatabase> databases = new ArrayList<>();
-  private final Map<String, Map<String, Object>> nodes = new ConcurrentHashMap<>();
+  private final String nodeId;
 
   StorageCoordinator(AppProperties properties) {
     this.properties = properties;
+    String hostname = System.getenv("HOSTNAME");
+    this.nodeId = hostname == null || hostname.isBlank()
+        ? properties.role() + "-" + UUID.randomUUID()
+        : properties.role() + "-" + hostname;
   }
 
   @PostConstruct
@@ -64,6 +73,7 @@ public class StorageCoordinator {
       clients.add(client);
       databases.add(client.getDatabase(properties.mongo().db()));
     }
+    publishServiceHeartbeat();
   }
 
   public void checkReady() {
@@ -402,48 +412,96 @@ public class StorageCoordinator {
   }
 
   public List<Map<String, Object>> storageStatus() {
-    String now = Instant.now().toString();
-
-    for (int i = 0; i < 3; i++) {
-      registerIfAbsent("shard-" + i + "-primary", i, "PRIMARY", now);
-      registerIfAbsent("shard-" + i + "-secondary", i, "SECONDARY", now);
-    }
-
-    return nodes.values().stream()
-        .<Map<String, Object>>map(node -> {
-          var copy = new LinkedHashMap<String, Object>(node);
-          copy.put("health", "HEALTHY");
-          copy.put("replica_set", "rs" + node.get("shard_id"));
-          return copy;
-        })
-        .toList();
+    Instant staleBefore = Instant.now().minusSeconds(properties.heartbeatTimeoutSeconds());
+    return databases.get(0).getCollection(NODE_COLLECTION).find().map(document -> {
+      var node = new LinkedHashMap<String, Object>(document);
+      node.remove("_id");
+      Object lastHeartbeat = node.get("last_heartbeat");
+      boolean healthy = false;
+      if (lastHeartbeat instanceof String timestamp) {
+        try {
+          healthy = Instant.parse(timestamp).isAfter(staleBefore);
+        } catch (RuntimeException ignored) {
+          // An invalid or missing timestamp is treated as stale.
+        }
+      }
+      node.put("health", healthy ? "HEALTHY" : "UNHEALTHY");
+      return (Map<String, Object>) node;
+    }).into(new ArrayList<>());
   }
 
-  private void registerIfAbsent(
-      String id,
-      int shard,
-      String role,
-      String now) {
-    nodes.putIfAbsent(id, new LinkedHashMap<>(Map.of(
-        "node_id", id,
-        "shard_id", shard,
-        "role", role,
-        "last_heartbeat", now)));
+  @Scheduled(fixedDelayString = "#{${app.heartbeat-timeout-seconds:15} * 1000}")
+  public void publishServiceHeartbeat() {
+    try {
+      heartbeatNode(nodeId, null, properties.role());
+    } catch (RuntimeException error) {
+      log.warn("Heartbeat write failed for {}; it will retry", nodeId, error);
+    }
+  }
+
+  @Scheduled(fixedDelay = 1000)
+  public void monitorHeartbeats() {
+    try {
+      Instant staleBefore = Instant.now().minusSeconds(properties.heartbeatTimeoutSeconds());
+      MongoCollection<Document> nodes = databases.get(0).getCollection(NODE_COLLECTION);
+      for (Document node : nodes.find()) {
+        Object timestamp = node.get("last_heartbeat");
+        boolean healthy = false;
+        if (timestamp instanceof String value) {
+          try {
+            healthy = Instant.parse(value).isAfter(staleBefore);
+          } catch (RuntimeException ignored) {
+            // Invalid timestamps are unhealthy.
+          }
+        }
+        String status = healthy ? "HEALTHY" : "UNHEALTHY";
+        if (!status.equals(node.getString("health"))) {
+          var update = nodes.updateOne(
+              Filters.and(
+                  Filters.eq("_id", node.getString("_id")),
+                  Filters.eq("last_heartbeat", timestamp)),
+              Updates.set("health", status));
+          if (update.getModifiedCount() == 1) {
+            if (healthy) {
+              log.info("Heartbeat recovered for node {}", node.getString("node_id"));
+            } else {
+              log.warn("Heartbeat timed out for node {}", node.getString("node_id"));
+            }
+          }
+        }
+      }
+    } catch (RuntimeException error) {
+      log.debug("Heartbeat monitor pass failed; it will retry", error);
+    }
   }
 
   public Map<String, Object> registerNode(
       String id,
       int shard,
       String role) {
+    return heartbeatNode(id, shard, role);
+  }
+
+  public Map<String, Object> heartbeatService(String id, String role) {
+    return heartbeatNode(id, null, role);
+  }
+
+  private Map<String, Object> heartbeatNode(String id, Integer shard, String role) {
     var node = new LinkedHashMap<String, Object>(Map.of(
         "node_id", id,
-        "shard_id", shard,
         "role", role,
         "last_heartbeat", Instant.now().toString()));
-
-    nodes.put(id, node);
+    if (shard != null) {
+      node.put("shard_id", shard);
+    }
     node.put("health", "HEALTHY");
-    node.put("replica_set", "rs" + shard);
+    databases.get(0).getCollection(NODE_COLLECTION).replaceOne(
+        Filters.eq("_id", id),
+        document(node, id),
+        new ReplaceOptions().upsert(true));
+    if (shard != null) {
+      node.put("replica_set", "rs" + shard);
+    }
     return node;
   }
 }

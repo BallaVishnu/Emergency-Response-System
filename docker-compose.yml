@@ -91,7 +91,7 @@ services:
 
   matching-worker:
     build: ./backend
-    command: ["--spring.main.web-application-type=none", "--app.role=worker"]
+    command: ["--app.role=worker"]
     environment:
       MONGO_DB: ${MONGO_DB:-emergency}
       MONGO_SHARD0_URI: ${MONGO_SHARD0_URI:?Set MONGO_SHARD0_URI in .env}

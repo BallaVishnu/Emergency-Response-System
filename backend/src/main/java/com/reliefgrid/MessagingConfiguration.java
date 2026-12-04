@@ -39,6 +39,11 @@ public class MessagingConfiguration {
   }
 
   @Bean
+  Binding availableResourceBinding() {
+    return BindingBuilder.bind(matchingQueue()).to(emergencyExchange()).with("resource.available");
+  }
+
+  @Bean
   Binding deadLetterBinding() {
     return BindingBuilder.bind(deadLetterQueue()).to(emergencyExchange()).with("request.failed");
   }

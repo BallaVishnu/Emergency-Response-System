@@ -31,7 +31,18 @@ spec:
           readinessProbe:
             tcpSocket:
               port: 27017
-            periodSeconds: 10
+            periodSeconds: 3
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - "quit(db.adminCommand('ping').ok ? 0 : 1)"
+            initialDelaySeconds: 60
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -89,7 +100,18 @@ spec:
           readinessProbe:
             tcpSocket:
               port: 27017
-            periodSeconds: 10
+            periodSeconds: 3
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - "quit(db.adminCommand('ping').ok ? 0 : 1)"
+            initialDelaySeconds: 60
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data
@@ -147,7 +169,18 @@ spec:
           readinessProbe:
             tcpSocket:
               port: 27017
-            periodSeconds: 10
+            periodSeconds: 3
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - "quit(db.adminCommand('ping').ok ? 0 : 1)"
+            initialDelaySeconds: 60
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
   volumeClaimTemplates:
     - metadata:
         name: data
