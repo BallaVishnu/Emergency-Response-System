@@ -4,8 +4,8 @@
     that:
       - vault_dev_root_token | length > 0
       - lookup('env', 'RABBITMQ_PASSWORD') | length > 0
-      - lookup('env', 'GRAFANA_ADMIN_PASSWORD') | length > 0
-    fail_msg: "Load .env first:  set -a; source ../.env; set +a   (VAULT_DEV_ROOT_TOKEN, RABBITMQ_PASSWORD, GRAFANA_ADMIN_PASSWORD)"
+      - lookup('env', 'RABBITMQ_USER') | length > 0
+    fail_msg: "Load .env first:  set -a; source ../.env; set +a   (VAULT_DEV_ROOT_TOKEN, RABBITMQ_USER, RABBITMQ_PASSWORD)"
     quiet: true
 
 - name: Add the HashiCorp Helm repository
@@ -56,7 +56,6 @@
     data:
       rabbitmq_user: "{{ lookup('env', 'RABBITMQ_USER') }}"
       rabbitmq_password: "{{ lookup('env', 'RABBITMQ_PASSWORD') }}"
-      grafana_admin_password: "{{ lookup('env', 'GRAFANA_ADMIN_PASSWORD') }}"
   no_log: true
 
 - name: Where to look
