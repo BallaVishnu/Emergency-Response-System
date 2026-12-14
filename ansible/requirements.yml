@@ -1,0 +1,5 @@
+---
+collections:
+  - name: kubernetes.core        # k8s / helm modules
+  - name: ansible.posix          # sysctl module
+  - name: community.hashi_vault  # Vault lookups 
