@@ -1,0 +1,8 @@
+---
+# Deploys Elasticsearch + Logstash + Kibana + Filebeat and creates the Kibana data view.
+#   cd ansible && ansible-playbook playbooks/logging.yml
+- name: Deploy the ELK stack
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - elk

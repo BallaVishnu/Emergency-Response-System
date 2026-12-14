@@ -1,0 +1,24 @@
+---
+elk_manifests:
+  - 00-namespace.yaml
+  - 01-elasticsearch.yaml
+  - 02-logstash.yaml
+  - 03-kibana.yaml
+  - 04-filebeat.yaml
+
+# One shard, zero replicas: a single-node cluster would otherwise stay "yellow" forever.
+es_index_template:
+  index_patterns: ["emergency-logs-*"]
+  priority: 200
+  template:
+    settings:
+      number_of_shards: 1
+      number_of_replicas: 0
+
+kibana_data_view:
+  override: true
+  data_view:
+    id: emergency-logs
+    title: "emergency-logs-*"
+    name: "Emergency application logs"
+    timeFieldName: "@timestamp"
