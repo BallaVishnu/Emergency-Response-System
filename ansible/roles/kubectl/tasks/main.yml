@@ -1,0 +1,13 @@
+---
+- name: Check whether kubectl is already installed
+  ansible.builtin.command: which kubectl
+  register: kubectl_which
+  changed_when: false
+  failed_when: false
+
+- name: Download kubectl
+  ansible.builtin.get_url:
+    url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/{{ cpu_arch }}/kubectl"
+    dest: /usr/local/bin/kubectl
+    mode: "0755"
+  when: kubectl_which.rc != 0

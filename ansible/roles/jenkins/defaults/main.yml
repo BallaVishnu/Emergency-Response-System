@@ -1,0 +1,5 @@
+---
+java_package: openjdk-21-jdk
+maven_version: 3.9.9
+maven_url: "https://archive.apache.org/dist/maven/maven-3/{{ maven_version }}/binaries/apache-maven-{{ maven_version }}-bin.tar.gz"
+jenkins_port: 8080

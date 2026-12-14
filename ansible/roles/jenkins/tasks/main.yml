@@ -1,0 +1,98 @@
+
+---
+# ---- Java + Maven ----
+
+- name: Install the JDK
+  ansible.builtin.apt:
+    name: "{{ java_package }}"
+    state: present
+
+- name: Check whether Maven is already installed
+  ansible.builtin.stat:
+    path: "/opt/apache-maven-{{ maven_version }}/bin/mvn"
+  register: maven_check
+
+- name: Install Maven
+  when: not maven_check.stat.exists
+  block:
+    - name: Download Maven
+      ansible.builtin.get_url:
+        url: "{{ maven_url }}"
+        dest: "/tmp/apache-maven-{{ maven_version }}-bin.tar.gz"
+        mode: "0644"
+
+    - name: Unpack Maven into /opt
+      ansible.builtin.unarchive:
+        src: "/tmp/apache-maven-{{ maven_version }}-bin.tar.gz"
+        dest: /opt
+        remote_src: true
+        creates: "/opt/apache-maven-{{ maven_version }}/bin/mvn"
+
+- name: Put mvn on the PATH
+  ansible.builtin.file:
+    src: "/opt/apache-maven-{{ maven_version }}/bin/mvn"
+    dest: /usr/local/bin/mvn
+    state: link
+
+# ---- Check Jenkins installation ----
+
+- name: Check whether Jenkins is already installed
+  ansible.builtin.command: dpkg-query -W -f='${Status}' jenkins
+  register: jenkins_check
+  changed_when: false
+  failed_when: false
+
+# ---- Install Jenkins only if missing ----
+
+- name: Install and configure Jenkins
+  when: jenkins_check.rc != 0
+  block:
+
+    - name: Download the Jenkins apt signing key
+      ansible.builtin.get_url:
+        url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+        dest: /usr/share/keyrings/jenkins-keyring.asc
+        mode: "0644"
+
+    - name: Add the Jenkins apt repository
+      ansible.builtin.apt_repository:
+        repo: "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+        state: present
+        filename: jenkins
+        update_cache: false
+      register: jenkins_repo
+
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Install Jenkins
+      ansible.builtin.apt:
+        name: jenkins
+        state: present
+
+# ---- Jenkins configuration ----
+
+- name: Let the jenkins user run docker commands
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true
+  notify: Restart Jenkins
+
+- name: Enable and start Jenkins
+  ansible.builtin.service:
+    name: jenkins
+    state: started
+    enabled: true
+
+- name: Wait until Jenkins answers on its port
+  ansible.builtin.wait_for:
+    port: "{{ jenkins_port }}"
+    timeout: 180
+
+- name: Tell the human what to do next
+  ansible.builtin.debug:
+    msg:
+      - "Jenkins is running on http://localhost:{{ jenkins_port }}"
+      - "First-time unlock password: sudo cat /var/lib/jenkins/secrets/initialAdminPassword"

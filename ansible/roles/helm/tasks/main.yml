@@ -1,0 +1,23 @@
+---
+- name: Check whether Helm is already installed
+  ansible.builtin.command: which helm
+  register: helm_which
+  changed_when: false
+  failed_when: false
+
+- name: Install Helm
+  when: helm_which.rc != 0
+  block:
+    - name: Download and unpack the Helm archive
+      ansible.builtin.unarchive:
+        src: "https://get.helm.sh/helm-{{ helm_version }}-linux-{{ cpu_arch }}.tar.gz"
+        dest: /tmp
+        remote_src: true
+        creates: "/tmp/linux-{{ cpu_arch }}/helm"
+
+    - name: Put the helm binary on the PATH
+      ansible.builtin.copy:
+        src: "/tmp/linux-{{ cpu_arch }}/helm"
+        dest: /usr/local/bin/helm
+        mode: "0755"
+        remote_src: true

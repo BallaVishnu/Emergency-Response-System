@@ -1,0 +1,31 @@
+
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - git
+      - unzip
+      - jq
+      - gettext-base
+      - conntrack
+      - python3-venv
+      - python3-pip
+      - python3-debian
+      - apt-transport-https
+      - fontconfig
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [always]
+
+- name: Raise vm.max_map_count (Elasticsearch and SonarQube refuse to start without it)
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "262144"
+    sysctl_file: /etc/sysctl.d/99-spe-devops.conf
+    state: present
+    reload: true
+  ignore_errors: true
