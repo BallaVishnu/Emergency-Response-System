@@ -1,0 +1,76 @@
+---
+- name: Apply the ELK manifests
+  ansible.builtin.command: "kubectl apply -f {{ repo_root }}/kubernetes/logging/{{ item }}"
+  loop: "{{ elk_manifests }}"
+  register: elk_apply
+  changed_when: "'created' in elk_apply.stdout or 'configured' in elk_apply.stdout"
+
+- name: Wait for Elasticsearch
+  ansible.builtin.command: "kubectl -n logging rollout status statefulset/elasticsearch --timeout=600s"
+  changed_when: false
+
+- name: Wait for Logstash, Kibana and Filebeat
+  ansible.builtin.command: "kubectl -n logging rollout status {{ item }} --timeout=600s"
+  loop:
+    - deployment/logstash
+    - deployment/kibana
+    - daemonset/filebeat
+  changed_when: false
+
+- name: Install the index template (1 shard, 0 replicas)
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - logging
+      - exec
+      - elasticsearch-0
+      - --
+      - curl
+      - -sS
+      - -X
+      - PUT
+      - http://localhost:9200/_index_template/emergency-logs
+      - -H
+      - "Content-Type: application/json"
+      - -d
+      - "{{ es_index_template | to_json }}"
+  register: es_template
+  changed_when: true
+  failed_when: "'\"acknowledged\":true' not in es_template.stdout"
+
+- name: Create the Kibana data view "emergency-logs-*"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - logging
+      - exec
+      - deploy/kibana
+      - --
+      - curl
+      - -sS
+      - -X
+      - POST
+      - http://localhost:5601/api/data_views/data_view
+      - -H
+      - "kbn-xsrf: true"
+      - -H
+      - "Content-Type: application/json"
+      - -d
+      - "{{ kibana_data_view | to_json }}"
+  register: kibana_dv
+  until: "'emergency-logs' in kibana_dv.stdout"
+  retries: 12
+  delay: 10
+  changed_when: true
+
+- name: Find the node IP
+  ansible.builtin.command: >-
+    kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}'
+  register: node_ip
+  changed_when: false
+
+- name: Where to look
+  ansible.builtin.debug:
+    msg: "Kibana: http://{{ node_ip.stdout }}:30601  ->  Analytics > Discover > data view 'Emergency application logs'"

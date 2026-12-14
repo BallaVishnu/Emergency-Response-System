@@ -246,6 +246,58 @@ function Overview({ stats, requests, resources }) {
           ))}
         </article>
       </section>
+      <section className="panel resource-inventory">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">Supply network</p>
+            <h2>Posted resources</h2>
+          </div>
+          <span className="live-dot">● Live</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Resource</th>
+                <th>Provider</th>
+                <th>Type</th>
+                <th>Available quantity</th>
+                <th>Location</th>
+                <th>Contact</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {resources.slice(0, 8).map((item) => (
+                <tr key={item.resource_id}>
+                  <td>
+                    <strong>{item.resource_id}</strong>
+                    <small>
+                      {new Date(item.created_at).toLocaleString()}
+                    </small>
+                  </td>
+                  <td>
+                    {item.provider_name}
+                    {item.description && <small>{item.description}</small>}
+                  </td>
+                  <td>{item.resource_type}</td>
+                  <td>
+                    <strong>{item.available_quantity}</strong>
+                  </td>
+                  <td>{item.location}</td>
+                  <td>{item.contact_information}</td>
+                  <td>
+                    <Badge>{item.availability_status}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!resources.length && (
+            <div className="empty">No resources have been registered yet.</div>
+          )}
+        </div>
+      </section>
     </>
   );
 }

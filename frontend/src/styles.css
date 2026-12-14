@@ -247,6 +247,18 @@ td small {
   background: #dcefe5;
   color: #357454;
 }
+.badge.available {
+  background: #dcefe5;
+  color: #357454;
+}
+.badge.reserved {
+  background: #fff1d2;
+  color: #987027;
+}
+.badge.unavailable {
+  background: #fce5dc;
+  color: #a55035;
+}
 .empty {
   padding: 35px;
   text-align: center;

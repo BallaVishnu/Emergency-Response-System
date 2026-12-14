@@ -1,0 +1,27 @@
+---
+# ---- Kubernetes target ----
+k8s_namespace: emergency
+
+# ---- Images (Docker Hub) ----
+dockerhub_user: "{{ lookup('env', 'DOCKERHUB_USER') }}"
+api_image_name: emergency-api
+frontend_image_name: emergency-frontend
+image_tag: latest              # Jenkins overrides this with -e image_tag=<build>-<commit>
+
+# ---- minikube (only used the FIRST time the cluster is created) ----
+minikube_driver: docker
+minikube_cpus: 4
+minikube_memory: 10240         # MB. ELK + Prometheus + 9 MongoDB pods need this much.
+minikube_cni: ""               # set to "calico" in PR-09 so NetworkPolicies are enforced
+
+# ---- Application settings (same names as your .env) ----
+mongo_db: "{{ lookup('env', 'MONGO_DB') | default('emergency', true) }}"
+matching_radius_km: "{{ lookup('env', 'MATCHING_RADIUS_KM') | default('100', true) }}"
+heartbeat_timeout_seconds: "{{ lookup('env', 'HEARTBEAT_TIMEOUT_SECONDS') | default('5', true) }}"
+k8s_mongo_shard0_uri: "{{ lookup('env', 'K8S_MONGO_SHARD0_URI') }}"
+k8s_mongo_shard1_uri: "{{ lookup('env', 'K8S_MONGO_SHARD1_URI') }}"
+k8s_mongo_shard2_uri: "{{ lookup('env', 'K8S_MONGO_SHARD2_URI') }}"
+
+# ---- Secrets (PR-07 moves these to Vault) ----
+rabbitmq_user: "{{ lookup('env', 'RABBITMQ_USER') }}"
+rabbitmq_password: "{{ lookup('env', 'RABBITMQ_PASSWORD') }}"
