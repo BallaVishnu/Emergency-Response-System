@@ -1,0 +1,56 @@
+---
+- name: Check inputs
+  ansible.builtin.assert:
+    that:
+      - dockerhub_user | length > 0
+      - image_tag | length > 0
+    fail_msg: "Pass -e dockerhub_user=<name> -e image_tag=<tag>  (or export DOCKERHUB_USER)"
+    quiet: true
+
+- name: Start from an empty overlay folder
+  ansible.builtin.file:
+    path: "{{ overlay_dir }}"
+    state: "{{ item }}"
+    mode: "0755"
+  loop:
+    - absent
+    - directory
+
+- name: Copy the application manifests into the overlay
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/kubernetes/{{ item }}"
+    dest: "{{ overlay_dir }}/{{ item }}"
+    mode: "0644"
+    remote_src: true
+  loop: "{{ k8s_app_manifests }}"
+
+- name: Generate kustomization.yaml (image names + tags + rollout strategy)
+  ansible.builtin.template:
+    src: kustomization.yaml.j2
+    dest: "{{ overlay_dir }}/kustomization.yaml"
+    mode: "0644"
+
+- name: Apply to the cluster
+  ansible.builtin.command: "kubectl apply -k {{ overlay_dir }}"
+  register: apply_out
+  changed_when: "'configured' in apply_out.stdout or 'created' in apply_out.stdout"
+
+- name: Wait until every Deployment has finished rolling out
+  ansible.builtin.command: "kubectl -n {{ k8s_namespace }} rollout status deployment/{{ item }} --timeout=300s"
+  loop:
+    - api
+    - matching-worker
+    - frontend
+  changed_when: false
+
+- name: Find the cluster node IP
+  ansible.builtin.command: >-
+    kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}'
+  register: node_ip
+  changed_when: false
+
+- name: Where to look
+  ansible.builtin.debug:
+    msg:
+      - "Deployed {{ dockerhub_user }}/{{ api_image_name }}:{{ image_tag }} and {{ dockerhub_user }}/{{ frontend_image_name }}:{{ image_tag }}"
+      - "Dashboard: http://{{ node_ip.stdout }}:30080"
