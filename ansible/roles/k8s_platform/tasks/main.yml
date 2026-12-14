@@ -1,0 +1,86 @@
+---
+- name: Fail early when required values are missing
+  ansible.builtin.assert:
+    that:
+      - rabbitmq_user | length > 0
+      - rabbitmq_password | length > 0
+      - k8s_mongo_shard0_uri | length > 0
+      - k8s_mongo_shard1_uri | length > 0
+      - k8s_mongo_shard2_uri | length > 0
+    fail_msg: "A required variable is empty. Load your .env first:  set -a; source ../.env; set +a"
+    quiet: true
+
+# ---------------- minikube ----------------
+- name: Look at the minikube cluster
+  ansible.builtin.command: minikube status
+  register: mk_status
+  changed_when: false
+  failed_when: false
+
+- name: Create the minikube cluster (first time only)
+  ansible.builtin.command: >-
+    minikube start --driver={{ minikube_driver }} --cpus={{ minikube_cpus }}
+    --memory={{ minikube_memory }}{{ (' --cni=' ~ minikube_cni) if minikube_cni else '' }}
+  changed_when: true
+  when: "'not found' in (mk_status.stdout ~ mk_status.stderr)"
+
+- name: Start the existing minikube cluster
+  ansible.builtin.command: minikube start
+  changed_when: true
+  when:
+    - mk_status.rc != 0
+    - "'not found' not in (mk_status.stdout ~ mk_status.stderr)"
+
+- name: Enable metrics-server (the autoscaler needs it)
+  ansible.builtin.command: minikube addons enable metrics-server
+  changed_when: false
+
+# ---------------- namespace, config, secrets ----------------
+- name: Create the namespace
+  ansible.builtin.command: "kubectl apply -f {{ repo_root }}/kubernetes/00-namespace.yaml"
+  register: ns_apply
+  changed_when: "'created' in ns_apply.stdout"
+
+- name: Render config + secrets with envsubst and apply them
+  ansible.builtin.shell: |
+    set -o pipefail
+    envsubst < {{ repo_root }}/kubernetes/01-config.yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    MONGO_DB: "{{ mongo_db }}"
+    MATCHING_RADIUS_KM: "{{ matching_radius_km }}"
+    HEARTBEAT_TIMEOUT_SECONDS: "{{ heartbeat_timeout_seconds }}"
+    K8S_MONGO_SHARD0_URI: "{{ k8s_mongo_shard0_uri }}"
+    K8S_MONGO_SHARD1_URI: "{{ k8s_mongo_shard1_uri }}"
+    K8S_MONGO_SHARD2_URI: "{{ k8s_mongo_shard2_uri }}"
+    RABBITMQ_USER: "{{ rabbitmq_user }}"
+    RABBITMQ_PASSWORD: "{{ rabbitmq_password }}"
+    K8S_RABBITMQ_URL: "amqp://{{ rabbitmq_user }}:{{ rabbitmq_password }}@rabbitmq:5672/"
+  register: cfg_apply
+  changed_when: "'created' in cfg_apply.stdout or 'configured' in cfg_apply.stdout"
+  no_log: true
+
+# ---------------- data tier ----------------
+- name: Apply MongoDB (three replica-set StatefulSets) and RabbitMQ
+  ansible.builtin.command: "kubectl apply -f {{ repo_root }}/kubernetes/{{ item }}"
+  loop:
+    - 02-mongodb.yaml
+    - 03-rabbitmq.yaml
+  register: data_apply
+  changed_when: "'created' in data_apply.stdout or 'configured' in data_apply.stdout"
+
+- name: Initialise the MongoDB replica sets (safe to run again)
+  ansible.builtin.script: "init-replica-sets.sh {{ k8s_namespace }}"
+  args:
+    executable: /bin/bash
+  register: rs_init
+  changed_when: "'INIT_DONE' in rs_init.stdout"
+
+- name: Wait for RabbitMQ
+  ansible.builtin.command: "kubectl -n {{ k8s_namespace }} rollout status deployment/rabbitmq --timeout=300s"
+  changed_when: false
+
+- name: Platform ready
+  ansible.builtin.debug:
+    msg: "Platform is ready. Next: run the Jenkins pipeline (or playbooks/deploy.yml) to deploy the apps."

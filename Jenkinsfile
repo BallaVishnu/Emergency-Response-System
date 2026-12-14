@@ -1,6 +1,6 @@
 // ======================================================================
 //  Jenkinsfile  -  Emergency Response System
-//  Stage set at PR-03: checkout -> unit tests -> build images -> push to Docker Hub
+//  Stage set at PR-04: checkout -> unit tests -> build -> push -> deploy (Ansible) -> smoke test
 // ======================================================================
 
 // Every deployable service is one line here. When you split the monolith
@@ -9,6 +9,13 @@ def SERVICES = [
   [name: 'api',      context: 'backend',  image: 'emergency-api'],
   [name: 'frontend', context: 'frontend', image: 'emergency-frontend'],
 ]
+
+// Runs the body with $KUBECONFIG pointing at the cluster credential stored in Jenkins.
+def withKube(Closure body) {
+  withCredentials([file(credentialsId: 'kubeconfig-minikube', variable: 'KUBECONFIG')]) {
+    body()
+  }
+}
 
 pipeline {
   agent any
@@ -79,6 +86,37 @@ pipeline {
             sh "docker push ${repo}:${env.IMAGE_TAG}"
             sh "docker push ${repo}:latest"
           }
+        }
+      }
+    }
+
+    stage('Deploy to Kubernetes (Ansible)') {
+      steps {
+        withKube {
+          dir('ansible') {
+            sh '''
+                export LANG=C.UTF-8
+                export LC_ALL=C.UTF-8
+
+                ansible-playbook playbooks/deploy.yml \
+                  -e dockerhub_user="$DOCKERHUB_USR" \
+                  -e image_tag="$IMAGE_TAG"
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Smoke test') {
+      steps {
+        withKube {
+          sh '''
+            NODE_IP=$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
+            echo "Application URL: http://$NODE_IP:30080"
+            curl -fsS --retry 20 --retry-delay 5 --retry-connrefused "http://$NODE_IP:30080/api/health"
+            echo
+            curl -fsS "http://$NODE_IP:30080/" -o /dev/null && echo "Frontend is serving"
+          '''
         }
       }
     }
