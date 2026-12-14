@@ -95,9 +95,12 @@ pipeline {
         withKube {
           dir('ansible') {
             sh '''
-              ansible-playbook playbooks/deploy.yml \\
-                -e dockerhub_user="$DOCKERHUB_USR" \\
-                -e image_tag="$IMAGE_TAG"
+                export LANG=C.UTF-8
+                export LC_ALL=C.UTF-8
+
+                ansible-playbook playbooks/deploy.yml \
+                  -e dockerhub_user="$DOCKERHUB_USR" \
+                  -e image_tag="$IMAGE_TAG"
             '''
           }
         }
