@@ -7,6 +7,16 @@
     name: "{{ java_package }}"
     state: present
 
+- name: Set Java 21 as the default Java version
+  ansible.builtin.command:
+    cmd: update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+  changed_when: false
+
+- name: Set Java 21 as the default Java compiler
+  ansible.builtin.command:
+    cmd: update-alternatives --set javac /usr/lib/jvm/java-21-openjdk-amd64/bin/javac
+  changed_when: false
+  
 - name: Check whether Maven is already installed
   ansible.builtin.stat:
     path: "/opt/apache-maven-{{ maven_version }}/bin/mvn"
