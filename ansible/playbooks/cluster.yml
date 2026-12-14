@@ -1,0 +1,11 @@
+---
+# One-time (and repeatable) platform setup: minikube, namespace, config/secrets,
+# MongoDB replica sets, RabbitMQ.   Run by a human, NOT by Jenkins.
+#   cd ansible
+#   set -a; source ../.env; set +a
+#   ansible-playbook playbooks/cluster.yml
+- name: Create or refresh the Kubernetes platform
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - k8s_platform
