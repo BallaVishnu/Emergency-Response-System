@@ -1,0 +1,13 @@
+---
+- name: Check whether minikube is already installed
+  ansible.builtin.command: which minikube
+  register: minikube_which
+  changed_when: false
+  failed_when: false
+
+- name: Download minikube
+  ansible.builtin.get_url:
+    url: "{{ minikube_download_url }}"
+    dest: /usr/local/bin/minikube
+    mode: "0755"
+  when: minikube_which.rc != 0
